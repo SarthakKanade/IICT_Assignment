@@ -1,50 +1,56 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class PlayerCombat : MonoBehaviour
 {
-    [Header("Combat Settings")]
+    [SerializeField] private Animator animator;
+    [SerializeField] private int attackDamage = 1;
     [SerializeField] private float attackCooldown = 0.6f;
+    [SerializeField] private float attackRange = 0.6f;
+    [SerializeField] private float hitRadius = 0.5f;
+    [SerializeField] private LayerMask enemyLayer;
 
-    private Animator animator;
-    private PlayerInputActions inputActions;
+    private Transform model;
     private float nextAttackTime;
 
     private void Awake()
     {
-        animator = GetComponentInChildren<Animator>();
-        inputActions = new PlayerInputActions();
+        if (animator == null) animator = GetComponentInChildren<Animator>();
+        model = animator != null ? animator.transform : transform;
     }
 
-    private void OnEnable()
-    {
-        inputActions.Player.Enable();
-    }
-
-    private void OnDisable()
-    {
-        inputActions.Player.Disable();
-    }
-
-    private void OnDestroy()
-    {
-        inputActions.Dispose();
-    }
-
-    private void Update()
-    {
-        HandleAttack();
-    }
-
-    private void HandleAttack()
+    public void TryAttack()
     {
         if (Time.time < nextAttackTime) return;
-        if (!inputActions.Player.Attack.WasPressedThisFrame()) return;
 
         nextAttackTime = Time.time + attackCooldown;
+        if (animator != null) animator.SetTrigger("Attack");
+    }
 
-        if (animator != null)
+    public void DealDamage()
+    {
+        Collider[] hits = Physics.OverlapSphere(GetHitPoint(), hitRadius, enemyLayer);
+        var alreadyHit = new HashSet<IDamageable>();
+
+        foreach (Collider hit in hits)
         {
-            animator.SetTrigger("Attack");
+            IDamageable target = hit.GetComponentInParent<IDamageable>();
+            if (target != null && alreadyHit.Add(target))
+            {
+                target.TakeDamage(attackDamage);
+            }
         }
+    }
+
+    private Vector3 GetHitPoint()
+    {
+        Transform facing = model != null ? model : transform;
+        return transform.position + (Vector3.up * 0.6f) + (facing.forward * attackRange);
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        Gizmos.color = Color.red;
+        Gizmos.DrawWireSphere(GetHitPoint(), hitRadius);
     }
 }

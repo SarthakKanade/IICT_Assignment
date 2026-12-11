@@ -1,121 +1,87 @@
 using UnityEngine;
 
-[RequireComponent(typeof(CharacterController))]
+[RequireComponent(typeof(CharacterController), typeof(PlayerCombat), typeof(Health))]
 public class PlayerController : MonoBehaviour
 {
-    [Header("References")]
     [SerializeField] private Transform cameraPivot;
-
-    [Header("Movement")]
+    [SerializeField] private Transform model;
+    [SerializeField] private Animator animator;
     [SerializeField] private float moveSpeed = 3.2f;
     [SerializeField] private float turnSpeed = 12f;
     [SerializeField] private float jumpForce = 5f;
     [SerializeField] private float gravity = -11f;
 
-    [Header("Camera Look")]
-    [SerializeField] private float lookSensitivity = 0.15f;
-    [SerializeField] private float minPitch = -25f;
-    [SerializeField] private float maxPitch = 55f;
-
     private CharacterController controller;
-    private Animator animator;
-    private Transform knightModel;
-    private PlayerInputActions inputActions;
-
-    private Vector2 moveInput;
-    private Vector2 lookInput;
-    private Vector3 moveDirection;
+    private PlayerCombat combat;
+    private Health health;
+    private PlayerInputActions input;
     private float verticalVelocity;
-    private float yaw;
-    private float pitch;
 
     private void Awake()
     {
         controller = GetComponent<CharacterController>();
-        animator = GetComponentInChildren<Animator>();
-        knightModel = animator != null ? animator.transform : null;
-        inputActions = new PlayerInputActions();
+        combat = GetComponent<PlayerCombat>();
+        health = GetComponent<Health>();
+        input = new PlayerInputActions();
     }
 
     private void OnEnable()
     {
-        inputActions.Player.Enable();
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+        input.Player.Enable();
+        health.OnDied += Die;
     }
 
     private void OnDisable()
     {
-        inputActions.Player.Disable();
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
+        input.Player.Disable();
+        health.OnDied -= Die;
     }
 
     private void OnDestroy()
     {
-        inputActions.Dispose();
+        input.Dispose();
     }
 
     private void Update()
     {
-        ReadInput();
-        OrbitCamera();
-        MovePlayer();
-        UpdateAnimation();
-    }
+        Vector2 moveInput = input.Player.Move.ReadValue<Vector2>();
+        Move(moveInput);
 
-    private void ReadInput()
-    {
-        moveInput = inputActions.Player.Move.ReadValue<Vector2>();
-        lookInput = inputActions.Player.Look.ReadValue<Vector2>();
-    }
-
-    private void OrbitCamera()
-    {
-        if (cameraPivot == null) return;
-
-        yaw += lookInput.x * lookSensitivity;
-        pitch = Mathf.Clamp(pitch - lookInput.y * lookSensitivity, minPitch, maxPitch);
-
-        cameraPivot.localRotation = Quaternion.Euler(pitch, yaw, 0f);
-    }
-
-    private void MovePlayer()
-    {
-        Transform basis = cameraPivot != null ? cameraPivot : transform;
-        Vector3 forward = Vector3.ProjectOnPlane(basis.forward, Vector3.up).normalized;
-        Vector3 right = Vector3.ProjectOnPlane(basis.right, Vector3.up).normalized;
-
-        moveDirection = Vector3.ClampMagnitude((forward * moveInput.y) + (right * moveInput.x), 1f);
-
-        // Small downward force keeps CharacterController grounded on slopes
-        if (controller.isGrounded && verticalVelocity < 0f)
+        if (input.Player.Attack.WasPressedThisFrame())
         {
-            verticalVelocity = -2f;
-        }
-
-        if (controller.isGrounded && inputActions.Player.Jump.WasPressedThisFrame())
-        {
-            verticalVelocity = jumpForce;
-            if (animator != null) animator.SetTrigger("Jump");
-        }
-
-        verticalVelocity += gravity * Time.deltaTime;
-
-        Vector3 velocity = (moveDirection * moveSpeed) + (Vector3.up * verticalVelocity);
-        controller.Move(velocity * Time.deltaTime);
-
-        if (knightModel != null && moveDirection != Vector3.zero)
-        {
-            knightModel.forward = Vector3.Slerp(knightModel.forward, moveDirection, turnSpeed * Time.deltaTime);
+            combat.TryAttack();
         }
     }
 
-    private void UpdateAnimation()
+    private void Move(Vector2 moveInput)
     {
-        if (animator == null) return;
+        Vector3 forward = Vector3.ProjectOnPlane(cameraPivot.forward, Vector3.up).normalized;
+        Vector3 right = Vector3.ProjectOnPlane(cameraPivot.right, Vector3.up).normalized;
+        Vector3 direction = Vector3.ClampMagnitude(forward * moveInput.y + right * moveInput.x, 1f);
 
-        animator.SetFloat("Speed", moveDirection.magnitude, 0.1f, Time.deltaTime);
+        if (direction != Vector3.zero)
+        {
+            model.forward = Vector3.Slerp(model.forward, direction, turnSpeed * Time.deltaTime);
+        }
+
+        if (controller.isGrounded)
+        {
+            verticalVelocity = input.Player.Jump.WasPressedThisFrame() ? jumpForce : -2f;
+            if (verticalVelocity > 0f) animator.SetTrigger("Jump");
+        }
+        else
+        {
+            verticalVelocity += gravity * Time.deltaTime;
+        }
+
+        controller.Move((direction * moveSpeed + Vector3.up * verticalVelocity) * Time.deltaTime);
+        animator.SetFloat("Speed", direction.magnitude, 0.1f, Time.deltaTime);
         animator.SetBool("IsGrounded", controller.isGrounded);
+    }
+
+    private void Die()
+    {
+        animator.SetTrigger("Die");
+        enabled = false;
     }
 }
