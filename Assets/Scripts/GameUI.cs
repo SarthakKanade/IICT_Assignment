@@ -19,10 +19,14 @@ public class GameUI : MonoBehaviour
     [SerializeField] private Text waveInfoText;
     [SerializeField] private Text lifeText;
     [SerializeField] private Text bannerText;
+    [SerializeField] private Image hurtOverlay;
 
     [Header("End Screen")]
     [SerializeField] private Text endTitleText;
     [SerializeField] private Text endTimeText;
+
+    private int lastHealth;
+    private float hurtAlpha;
 
     private void OnEnable()
     {
@@ -44,15 +48,23 @@ public class GameUI : MonoBehaviour
 
     private void Start()
     {
+        lastHealth = playerHealth.CurrentHealth;
         HandleHealthChanged(playerHealth.CurrentHealth, playerHealth.MaxHealth);
         HandleWaveUpdated(1, waveManager.TotalWaves, 0);
         timerText.text = "Time: 00:00";
+        SetHurtAlpha(0f);
     }
 
     private void Update()
     {
         if (game.State == GameState.Playing)
             timerText.text = $"Time: {FormatTime(game.ElapsedTime)}";
+
+        if (hurtAlpha > 0f)
+        {
+            hurtAlpha = Mathf.MoveTowards(hurtAlpha, 0f, 1.5f * Time.deltaTime);
+            SetHurtAlpha(hurtAlpha);
+        }
     }
 
     private void HandleStateChanged(GameState state)
@@ -79,6 +91,13 @@ public class GameUI : MonoBehaviour
     private void HandleHealthChanged(int current, int max)
     {
         lifeText.text = $"Life: {current}/{max}";
+
+        if (current < lastHealth)
+        {
+            hurtAlpha = 0.35f;
+            SetHurtAlpha(hurtAlpha);
+        }
+        lastHealth = current;
     }
 
     private void HandleWaveUpdated(int wave, int totalWaves, int enemies)
@@ -103,6 +122,14 @@ public class GameUI : MonoBehaviour
     {
         bannerText.text = message;
         bannerText.gameObject.SetActive(true);
+    }
+
+    private void SetHurtAlpha(float alpha)
+    {
+        if (hurtOverlay == null) return;
+        Color overlayColor = hurtOverlay.color;
+        overlayColor.a = alpha;
+        hurtOverlay.color = overlayColor;
     }
 
     private static string FormatTime(float time)

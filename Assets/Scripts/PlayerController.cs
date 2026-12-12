@@ -10,6 +10,7 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private float turnSpeed = 12f;
     [SerializeField] private float jumpForce = 5f;
     [SerializeField] private float gravity = -11f;
+    [SerializeField] private float fallKillY = -5f;
 
     private CharacterController controller;
     private PlayerCombat combat;
@@ -44,6 +45,12 @@ public class PlayerController : MonoBehaviour
 
     private void Update()
     {
+        if (transform.position.y < fallKillY)
+        {
+            health.TakeDamage(health.CurrentHealth);
+            return;
+        }
+
         Vector2 moveInput = input.Player.Move.ReadValue<Vector2>();
         Move(moveInput);
 
