@@ -15,12 +15,6 @@ public class CameraOrbit : MonoBehaviour
         input = new PlayerInputActions();
     }
 
-    private void Start()
-    {
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
-    }
-
     private void OnEnable()
     {
         input.Player.Enable();

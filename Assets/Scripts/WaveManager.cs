@@ -11,10 +11,10 @@ public class WaveManager : MonoBehaviour
     [SerializeField] private float spawnInterval = 1f;
     [SerializeField] private float timeBetweenWaves = 2f;
 
-    public int CurrentWave => currentWaveIndex + 1;
     public int TotalWaves => enemiesPerWave.Length;
 
-    public event Action<int, int> OnWaveChanged;
+    public event Action<int, int, int> OnWaveUpdated; // (waveNumber, totalWaves, enemiesRemaining)
+    public event Action<int> OnWaveStarting;          // (waveNumber)
     public event Action OnAllWavesCleared;
 
     private Health playerHealth;
@@ -29,13 +29,16 @@ public class WaveManager : MonoBehaviour
             playerHealth = playerController.GetComponent<Health>();
             if (playerHealth != null) playerHealth.OnDied += StopWaves;
         }
-
-        StartCoroutine(RunWave(0));
     }
 
     private void OnDestroy()
     {
         if (playerHealth != null) playerHealth.OnDied -= StopWaves;
+    }
+
+    public void BeginWaves()
+    {
+        StartCoroutine(RunWave(0));
     }
 
     private IEnumerator RunWave(int waveIndex)
@@ -44,7 +47,8 @@ public class WaveManager : MonoBehaviour
         int totalToSpawn = enemiesPerWave[waveIndex];
         enemiesRemaining = totalToSpawn;
 
-        OnWaveChanged?.Invoke(waveIndex + 1, enemiesPerWave.Length);
+        OnWaveStarting?.Invoke(waveIndex + 1);
+        OnWaveUpdated?.Invoke(waveIndex + 1, enemiesPerWave.Length, enemiesRemaining);
 
         for (int i = 0; i < totalToSpawn; i++)
         {
@@ -73,6 +77,8 @@ public class WaveManager : MonoBehaviour
     private void HandleEnemyDied()
     {
         enemiesRemaining--;
+        OnWaveUpdated?.Invoke(currentWaveIndex + 1, enemiesPerWave.Length, enemiesRemaining);
+
         if (enemiesRemaining > 0) return;
 
         int nextWave = currentWaveIndex + 1;
